@@ -1,0 +1,17 @@
+name: Organization Membership Request
+description: Request an invitation to join the GitHub organization
+title: "Membership request"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit this issue to request an invitation to the GitHub organization.
+        Your GitHub account is identified automatically from the account you use to open this issue — you do **not** need to enter a username or personal details.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I would like to request an invitation to join the organization.
+          required: true
+
