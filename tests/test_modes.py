@@ -77,8 +77,15 @@ class ModesAndRecoveryTests(unittest.TestCase):
         app_client = server.make_client(actor="app")
         cfg = server.make_config(join_mode="MANUAL")
 
-        self.assertEqual(handle_intake(gh_client, cfg, issue_number=21), "dispatched_manual")
-        self.assertEqual(handle_intake(gh_client, cfg, issue_number=22), "dispatched_manual")
+        fixed_now = lambda: 1700000000.0  # 2023-11-14T22:13:20Z
+        self.assertEqual(
+            handle_intake(gh_client, cfg, issue_number=21, time_fn=fixed_now),
+            "dispatched_manual",
+        )
+        self.assertEqual(
+            handle_intake(gh_client, cfg, issue_number=22, time_fn=fixed_now),
+            "dispatched_manual",
+        )
         self.assertEqual(
             [d["body"]["inputs"]["issue_number"] for d in server.dispatches],
             ["21", "22"],
@@ -86,7 +93,9 @@ class ModesAndRecoveryTests(unittest.TestCase):
 
         # Approving #21 invites ONLY #21, leaving #22 open & uninvited
         self.assertEqual(
-            process_manual_issue(app_client, gh_client, cfg, issue_number=21, current_run_id=10),
+            process_manual_issue(
+                app_client, gh_client, cfg, issue_number=21, current_run_id=10, time_fn=fixed_now
+            ),
             "invited",
         )
         self.assertEqual(server.issues[21]["state"], "closed")
@@ -99,12 +108,12 @@ class ModesAndRecoveryTests(unittest.TestCase):
                 "id": 9001,
                 "display_title": "Manual approval: issue #22",
                 "status": "completed",
-                "created_at": "2026-11-29T10:10:00Z",
-                "updated_at": "2026-11-29T10:11:00Z",
+                "created_at": "2023-11-14T22:14:00Z",
+                "updated_at": "2023-11-14T22:15:00Z",
             }
         )
         server.run_approvals[9001] = [{"state": "rejected"}]
-        rec = reconcile_queue(gh_client, cfg)
+        rec = reconcile_queue(gh_client, cfg, time_fn=lambda: 1700000200.0)
         self.assertEqual(rec["skipped_rejected"], [22])
         self.assertEqual(rec["dispatched_manual"], [])
         self.assertEqual(server.issues[22]["state"], "open")
@@ -161,19 +170,20 @@ class ModesAndRecoveryTests(unittest.TestCase):
             return None
 
         server.fault_hooks.append(hook)
-        process_auto_queue(app_client, gh_client, cfg, current_run_id=7)
+        process_auto_queue(
+            app_client, gh_client, cfg, current_run_id=7, time_fn=lambda: 1700000000.0
+        )
         self.assertEqual(len(server.pending_invitations), 1)
         self.assertEqual(server.issues[50]["state"], "open")
 
         # Recovery run sees existing pending invite, does NOT send a second invite, closes #50
         fail_close = False
-        # Clear next_retry_at wait by advancing time past backoff
         summary = process_auto_queue(
             app_client,
             gh_client,
             cfg,
             current_run_id=8,
-            time_fn=lambda: 1900000000.0,
+            time_fn=lambda: 1700005000.0,
         )
         self.assertEqual(summary["results"], {50: "already_pending"})
         self.assertEqual(len(server.pending_invitations), 1)
