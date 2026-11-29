@@ -49,6 +49,8 @@ class WorkflowValidationTests(unittest.TestCase):
             jobs = data.get("jobs", {})
             self.assertTrue(jobs, f"{wf_path.name} has no jobs")
             for job_id, job in jobs.items():
+                has_no_cache_pip = False
+                uses_pip_cache = False
                 for step in job.get("steps", []):
                     uses = step.get("uses")
                     if uses:
@@ -57,12 +59,20 @@ class WorkflowValidationTests(unittest.TestCase):
                             _SHA_USES_RE,
                             f"{wf_path.name}:{job_id} action {uses!r} must be pinned to a 40-char SHA",
                         )
+                        if (step.get("with") or {}).get("cache") == "pip":
+                            uses_pip_cache = True
                     run_cmd = step.get("run")
                     if isinstance(run_cmd, str):
                         self.assertIsNone(
                             _UNTRUSTED_EXPR_RE.search(run_cmd),
                             f"{wf_path.name}:{job_id} interpolates untrusted expression in run:",
                         )
+                        if "--no-cache-dir" in run_cmd:
+                            has_no_cache_pip = True
+                self.assertFalse(
+                    uses_pip_cache and has_no_cache_pip,
+                    f"{wf_path.name}:{job_id} must not combine cache: pip with --no-cache-dir",
+                )
 
     def test_manual_approval_environment_gate_is_on_invitation_job(self) -> None:
         manual_wf = yaml.safe_load(
